@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TerraPulse 境脉 - 次世代虚拟体育平台</title>
+    <style>
+        /* CSS RESET & VARIABLES */
+        :root {
+            --primary: #E6FF00;      /* Lightning Yellow / 闪电黄 */
+            --bg-dark: #11190C;      /* Bolt Black / 极夜黑 */
+            --bg-card: #1C2417;      /* Card Background / 卡片背景 */
+            --gray-dark: #444638;    /* Darker Gray / 灰调 */
+            --gray-light: #CAC4B7;   /* Mid Gray / 浅灰 */
+            --text-white: #FFFFFF;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-white);
+            line-height: 1.6;
+            overflow-x: hidden;
+        }
+
+        a {
+            text-decoration: none;
+            color: inherit;
+        }
+
+        /* HEADER / NAVBAR */
+        header {
+            position: fixed;
+            top: 0;
+            width: 100%;
+            background: rgba(17, 25, 12, 0.9);
+            backdrop-filter: blur(10px);
+            z-index: 1000;
+            border-bottom: 1px solid rgba(230, 255, 0, 0.1);
+        }
+
+        .nav-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem 2rem;
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: 900;
+            letter-spacing: 2px;
+            color: var(--primary);
+            text-transform: uppercase;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 2rem;
+            list-style: none;
+        }
+
+        .nav-links a:hover {
+            color: var(--primary);
+            transition: color 0.3s;
+        }
+
+        .btn-primary {
+            background-color: var(--primary);
+            color: var(--bg-dark);
+            padding: 0.6rem 1.5rem;
+            font-weight: bold;
+            border-radius: 4px;
+            border: none;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary:hover {
+            box-shadow: 0 0 15px rgba(230, 255, 0, 0.6);
+            transform: translateY(-2px);
+        }
+
+        /* HERO SECTION */
+        .hero {
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 0 1rem;
+            background: linear-gradient(180deg, rgba(17, 25, 12, 0.7) 0%, var(--bg-dark) 100%),
+                        radial-gradient(circle, rgba(230, 255, 0, 0.05) 0%, transparent 70%);
+            margin-top: 60px;
+        }
+
+        .hero-content {
+            max-width: 800px;
+        }
+
+        .hero-tag {
+            color: var(--primary);
+            font-size: 0.9rem;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            margin-bottom: 1rem;
+            display: inline-block;
+            border: 1px solid var(--primary);
+            padding: 0.2rem 0.8rem;
+            border-radius: 20px;
+        }
+
+        .hero h1 {
+            font-size: 3.5rem;
+            font-weight: 900;
+            line-height: 1.2;
+            margin-bottom: 1.5rem;
+        }
+
+        .hero p {
+            font-size: 1.2rem;
+            color: var(--gray-light);
+            margin-bottom: 2rem;
+        }
+
+        /* FEATURES SECTION */
+        .features {
+            padding: 5rem 2rem;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .section-title {
+            text-align: center;
+            font-size: 2.2rem;
+            margin-bottom: 3rem;
+            position: relative;
+        }
+
+        .section-title::after {
+            content: '';
+            display: block;
+            width: 60px;
+            height: 4px;
+            background-color: var(--primary);
+            margin: 0.5rem auto 0;
+        }
+
+        .grid-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 2rem;
+        }
+
+        .card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--gray-dark);
+            padding: 2rem;
+            border-radius: 8px;
+            transition: transform 0.3s, border-color 0.3s;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            border-color: var(--primary);
+        }
+
+        .card-icon {
+            font-size: 2.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .card h3 {
+            font-size: 1.3rem;
+            margin-bottom: 0.8rem;
+            color: var(--primary);
+        }
+
+        .card p {
+            color: var(--gray-light);
+            font-size: 0.95rem;
+        }
+
+        /* SPORTS SECTION */
+        .sports {
+            background-color: #161F10;
+            padding: 5rem 2rem;
+        }
+
+        .sports-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2rem;
+            justify-content: center;
+        }
+
+        .sport-box {
+            flex: 1 1 400px;
+            background: var(--bg-card);
+            border-left: 4px solid var(--primary);
+            padding: 2.5rem;
+            border-radius: 4px;
+        }
+
+        .sport-box h3 {
+            font-size: 1.8rem;
+            margin-bottom: 1rem;
+        }
+
+        /* FOOTER */
+        footer {
+            border-top: 1px solid var(--gray-dark);
+            padding: 3rem 2rem;
+            text-align: center;
+            color: var(--gray-light);
+            font-size: 0.9rem;
+        }
+
+        .contact-info {
+            margin-top: 1rem;
+            color: var(--text-white);
+        }
+
+        /* RESPONSIVE DESIGN */
+        @media (max-width: 768px) {
+            .nav-links { display: none; }
+            .hero h1 { font-size: 2.2rem; }
+            .hero p { font-size: 1rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="nav-container">
+            <div class="logo">TERRAPULSE 境脉</div>
+            <ul class="nav-links">
+                <li><a href="#features">平台优势</a></li>
+                <li><a href="#sports">运动项目</a></li>
+                <li><a href="#esports">电竞赛事</a></li>
+                <li><a href="#contact">联系合作</a></li>
+            </ul>
+            <button class="btn-primary" onclick="downloadAlert()">免费下载</button>
+        </div>
+    </header>
+
+    <section class="hero">
+        <div class="hero-content">
+            <span class="hero-tag">No limits, No bound.</span>
+            <h1>AI 云端运动场</h1>
+            <p>虚幻引擎 5 (UE5) 驱动的次世代虚拟体育竞技平台。无月费约束，打破空间限制，凭硬核实力决战天梯榜首。</p>
+            <button class="btn-primary" style="font-size: 1.1rem; padding: 0.8rem 2rem;" onclick="downloadAlert()">立即开启竞技</button>
+        </div>
+    </section>
+
+    <section class="features" id="features">
+        <h2 class="section-title">核心竞技优势</h2>
+        <div class="grid-cards">
+            <div class="card">
+                <div class="card-icon">💰</div>
+                <h3>Free to Play</h3>
+                <p>告别昂贵的订阅月费制。手机或电脑下载即玩，无门槛体验顶级虚拟体育。</p>
+            </div>
+            <div class="card">
+                <div class="card-icon">🏆</div>
+                <h3>公平电竞生态</h3>
+                <p>内置严谨的天梯段位、全球实时排行榜与赛事房间系统，让每一份汗水都被记录。</p>
+            </div>
+            <div class="card">
+                <div class="card-icon">🌲</div>
+                <h3>UE5 电影级画质</h3>
+                <p>基于虚幻引擎 5 开发，逼真的光影反射、动态天气与高精度自然地貌，带来沉浸感。</p>
+            </div>
+            <div class="card">
+                <div class="card-icon">👓</div>
+                <h3>智能眼镜拓展</h3>
+                <p>前瞻性兼容智能眼镜生态，结合低延迟蓝牙数据传输，打造身临其境的视听体验。</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="sports" id="sports">
+        <h2 class="section-title">覆盖项目</h2>
+        <div class="sports-container">
+            <div class="sport-box">
+                <h3>🚴 虚拟骑行 (Virtual Cycling)</h3>
+                <p>通过蓝牙连接骑行台，实时匹配阻力与坡度。提供公路冲刺与山地越野地图，支持私人创房与多人大混战。</p>
+            </div>
+            <div class="sport-box">
+                <h3>🚣 虚拟赛艇 (Virtual Rowing)</h3>
+                <p>无缝支持划船机性能监视器交互。精准采集功率与桨频数据，模拟水面物理效果，体验竞技划桨的魅力。</p>
+            </div>
+        </div>
+    </section>
+
+    <footer id="contact">
+        <p><strong>幻实数智（北京）体育有限公司</strong></p>
+        <div class="contact-info">
+            <p>合作邮箱：terrapulse.vsports@gmail.com</p>
+            <p>联系方式：张子衿 13520201692（同微信）</p>
+        </div>
+        <p style="margin-top: 1.5rem; font-size: 0.8rem; color: var(--gray-dark);">© 2026 TerraPulse. All rights reserved.</p>
+    </footer>
+
+    <script>
+        function downloadAlert() {
+            alert("TerraPulse 客户端正在准备中！敬请期待。");
+        }
+    </script>
+</body>
+</html>
