@@ -68,10 +68,10 @@ dialog{padding:25px 30px;text-align:center;max-width:min(92%,390px)}dialog::back
 <header><div class="logo">一拍即合<small>★ RALLY CLUB ★</small></div>
 <div class="score"><b>玩家</b><span id="p">0</span><i>:</i><span id="a">0</span><b>AI</b></div>
 <div id="detail"></div><nav><button id="camera" title="切换视角 (V)" aria-label="切换底线视角" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg><span id="viewName">2.5D</span></button><button id="sound" aria-label="音效"><svg viewBox="0 0 24 24"><path d="M3 9H7L13 4V20L7 15H3Z" fill="currentColor"/><path id="wave" d="M17 8Q21 12 17 16M20 5Q26 12 20 19"/></svg></button><button id="pause" aria-label="暂停与玩法"><svg viewBox="0 0 24 24"><path stroke-width="6" d="M7 5V19M17 5V19"/></svg></button></nav><button id="closet">换角色</button></header>
-<footer><select id="sport" aria-label="球类"><option>网球单打</option><option>匹克球单打</option></select>
+<footer><select id="sport" aria-label="球类"><option>网球单打</option><option>匹克球单打</option><option>网球双打练习</option><option>匹克球双打练习</option></select>
 <button id="hit"><span id="label">发球</span><kbd>SPACE</kbd></button>
 <select id="level" aria-label="难度"><option>初级</option><option>中级</option><option>高级</option><option>大师</option></select></footer>
-<dialog id="menu"><h2>中场休息</h2><p>你在近端。角色自动跑位，点击球场或按空格发球。本版练习底线回球。等来球落地，脚下的圈变黄时再挥拍。</p><p>网球采用三盘两胜，6 平抢七。匹克球采用发球得分制，至少 11 分且领先两分获胜。切换球类或难度会重新计分。</p><p>点右上角相机或按 V 切换轴测与底线视角。</p><button id="choose">换角色</button> <button id="restart">重新开始</button> <button id="resume">继续比赛</button></dialog>
+<dialog id="menu"><h2>中场休息</h2><p>你在近端。角色自动跑位，点击球场或按空格发球。双打练习中 zxaura 自动接左侧的球，你守右侧。等来球落地，脚下的圈变黄时再挥拍。</p><p>网球采用三盘两胜，6 平抢七。匹克球采用发球得分制，至少 11 分且领先两分获胜。切换球类或难度会重新计分。</p><p>点右上角相机或按 V 切换轴测与底线视角。</p><button id="choose">换角色</button> <button id="restart">重新开始</button> <button id="resume">继续比赛</button></dialog>
 <dialog id="room" aria-label="初始角色">
 <div class="intro"><b>★　RALLY CLUB　 /　球员报到</b><button onclick="room.close()" aria-label="关闭">×</button></div>
 <div class="layout">
@@ -315,11 +315,14 @@ function head(n,back){
   curve([4,15,8,21,16,20,20,15],K,2.3)
  }
 }
-function player(x,z,cat,t,swing,run){
+const names=['岸边浪千叠','saxon','zxaura','小李飞刀']
+function playerSize(z){return (pairs?.85:1)*(baseline?.75*perspective(z):1.03)}
+function player(x,z,id,t,swing,run){
+ const cat=id%2===0
  local(...P(x,z),()=>{
  if(!cat)c.scale(-1,1)
- figure(cat?animal:(animal===5?6:5),cat?sign:(sign===4?10:4),cat&&baseline,t,swing,run)
- },0,baseline?.75*perspective(z):1.03)
+ figure(id>=2?(animal+4*(id-1))%16:cat?animal:(animal===5?6:5),id>=2?(sign+3*(id-1))%12:cat?sign:(sign===4?10:4),cat&&baseline,t,swing,run)
+ },0,playerSize(z))
 }
 function figure(n,z,back,t,swing,run){
  const col=signs[z][2],trim=signs[z][3]
@@ -426,7 +429,7 @@ function resize(){
   const portrait=W/H<.85
   depth=portrait?.024:.038
   tilt=portrait?.74:.46
-  const top=W<540?166:H<520?80:Math.max(112,H*.14)
+  const top=W<540?184:H<520?98:Math.max(143,H*.16)
   const bottom=W<540?176:H<520?66:Math.max(102,H*.12)
   const far=Math.max((12.6*tilt+2.1)*perspective(-12.6),(11*tilt+3.65)*perspective(-11))
   const near=(11*tilt+.18)*perspective(11)
@@ -477,15 +480,17 @@ class Match {
  return '拿下一局'
  }
 }
-function inside(pb,x,z,serving,side){
+function inside(pb,x,z,serving,side,doubles=false){
  const d=Math.abs(z)
- if(Math.abs(x)>(pb?3.05:4.115)||d>(pb?6.705:11.885))return false
+ if(Math.abs(x)>(pb?3.05:doubles&&!serving?5.485:4.115)||d>(pb?6.705:11.885))return false
  if(!serving)return true
  return side*x<=0&&(pb?d>2.13:d<=6.4)
 }
 function canVolley(pb,shot,z){return pb?shot>2&&Math.abs(z)>2.13:shot>1}
-let match,me=0,ai=0,state,now=0,start=0,last=0,muted=false,audio,toast='',toastTime=-5,
- swingAt=[-1,-1],flight,shot,moveFrom,feedback='',swingQueued=false
+let pairs=false,best=0,moveZ=0
+const px=[],pz=[],lastX=[],lastDepth=[]
+let match,state,now=0,start=0,last=0,muted=false,audio,toast='',toastTime=-5,
+ swingAt=[-1,-1,-1,-1],flight,shot,moveFrom,feedback='',swingQueued=false
 const menu=$('menu'),level=$('level'),sport=$('sport')
 function tone(hz){
  if(muted||!audio)return
@@ -496,46 +501,73 @@ function tone(hz){
 function status(s,txt){state=s;$('label').textContent=txt}
 function show(text){toast=text;toastTime=now}
 function update(){
+ const labels=document.querySelectorAll('.score b')
+ labels[0].textContent=pairs?'回球':'玩家'
+ labels[1].textContent=pairs?'最佳':'AI'
+ if(pairs){
+  const rally=Math.max(0,shot-1)
+  best=Math.max(best,rally)
+  $('p').textContent=rally;$('a').textContent=best
+  $('detail').textContent='双打练习 · 你守右侧'
+  return
+ }
  for(let i=0;i<2;i++)$(i?'a':'p').textContent=match.display(i)
  $('detail').textContent=(short?'11 分制':match.tie?'抢七':'盘 '+match.sets.join('–')+'   局 '+match.games.join('–'))+'  ·  '+(match.server?'AI':'玩家')+'发球'
 }
 function ready(){
- shot=0;flight=null;feedback='';me=match.right?2.45:-2.45;ai=-me
+ shot=0;flight=null;feedback='';px[0]=match.right?2.45:-2.45;px[1]=-px[0];px[2]=-2.6;px[3]=2.6
+ pz[0]=match.server?9.3:10.45;pz[1]=match.server?-10.45:-9.3;pz[2]=9.35;pz[3]=-9.35
+ if(pairs)update()
  status('ready',match.server?'接发准备':match.second?'二发':'发球')
 }
 function reset(){
- match=new Match(short);toastTime=-5;ready();update()
+ best=0;lastX.length=lastDepth.length=0;match=new Match(short);toastTime=-5;ready();update()
 }
 function finish(i,reason,fault=false){
+ if(pairs){start=now;show(reason+' · '+Math.max(0,shot-1)+' 拍');status('end','下一球');return}
  const result=fault?match.fault():match.award(i)
  update();start=now;tone(i?180:850)
  show(match.winner!==null?(i?'AI 获胜':'你赢了！'):reason+' · '+(result==='二发'||result==='换发球'?result:(i?'AI ':'玩家')+result))
  status(match.winner!==null?'over':'end',match.winner!==null?'再来一局':'下一球')
 }
-function fly(i,perfect=false){
- const sign=i?-1:1,serve=++shot===1,side=(match.right?1:-1)*sign
- let sx=i?ai:me,sz=sign*(serve?10.45:9.2)
- let bx=serve?-side*(1.05+Math.random()*.86):(Math.random()-.5)*5.5
- let bz=-sign*(serve?(short?5.7:4.85):6.9+Math.random()*1.1)
- // Serve precision varies by shot. A second serve takes less risk.
- const roll=Math.random()
- if(serve&&roll<(short?.025:match.second?.035:.12))bz=-sign*(short?2.9:5.95)
+// Draw from the allowed range minus the previous target's neighbourhood.
+function vary(lo,hi,prev,gap){
+ const a=Math.max(lo,prev-gap),b=Math.min(hi,prev+gap)
+ if(prev===undefined||a>=b)return lo+Math.random()*(hi-lo)
+ const v=lo+Math.random()*(hi-lo-(b-a))
+ return v<a?v:v+b-a
+}
+function fly(striker,perfect=false){
+ const i=striker%2,sign=i?-1:1,serve=++shot===1,side=(match.right?1:-1)*sign
+ const sx=px[striker],sz=pz[striker],roll=Math.random()
+ const fault=serve&&roll<(short?.025:match.second?.035:.12)
  const letServe=serve&&!short&&roll>.974
- let miss=i&& !serve&&Math.random()<([.33,.19,.10,.045][diff]+(perfect?.22:0))
- if(miss)bx=short?5.55:4.65
+ const miss=i&&!serve&&roll<([.33,.19,.10,.045][diff]+(perfect?.22:0))
+ const lane=short||pairs&&!serve?5:4
+ const dir=serve?-side:miss?(Math.random()<.5?-1:1):pairs?(Math.random()<(i?.64:.5)?1:-1):0
+ const bx=lane*(dir?dir*vary(miss?1.04:serve?.19:.28,miss?1.18:serve?.72:.77,
+   lastX[i]===undefined?undefined:lastX[i]*dir,miss?.04:.13):vary(-.78,.78,lastX[i],.19))
+ const depth=fault?(short?vary(1.5,2.9,lastDepth[i],.4):vary(5.6,8,lastDepth[i],.6)):
+  serve&&!short?vary(2.8,5.2,lastDepth[i],.65):vary(serve?4:2.7,8.8,lastDepth[i],1.4)
+ const bz=-sign*depth
+ lastX[i]=bx/lane;lastDepth[i]=depth
  const d=(i?1.76-diff*.16:1.5)*(short?.89:1)
- let ez=-sign*9.2,frac=(bz-sz)/(ez-sz)
- let ex=bx+(bx-sx)*(1-frac)/frac
- flight={letServe,i,sx,sz,bx,bz,ex,ez,side,d,serve,bounce:d*.74,legal:inside(short,bx*(short?.61:1.02875),bz*(short?.6705:1.1885),serve,side)}
- moveFrom=i?me:ai;start=now;swingQueued=false;swingAt[i]=now;tone(i?410:620)
- status('flight',i?'等落地':'相持中')
+ const slope=(bx-sx)/(bz-sz)
+ const travel=Math.min(2.5,10-depth,miss?Infinity:(lane-Math.abs(bx))/Math.max(.001,Math.abs(slope)))
+ const ez=bz-sign*travel,ex=bx+slope*(ez-bz)
+ const receiver=1-i+(pairs&&sign*ex>0?2:0)
+ const xMeters=short?bx*.61:pairs&&!serve?bx*1.097:bx*1.02875
+ flight={letServe,i,receiver,sx,sz,bx,bz,ex,ez,side,d,serve,bounce:d*.74,legal:inside(short,xMeters,bz*(short?.6705:1.1885),serve,side,pairs)}
+ moveFrom=px[receiver];moveZ=pz[receiver];start=now;swingQueued=false;swingAt[striker]=now;tone(i?410:620)
+ if(pairs)update()
+ status('flight',receiver===2?'队友接球':i?'等落地':'相持中')
 }
 function act(){
  if(menu.open||room.open)return
  if(!audio&&window.AudioContext)audio=new AudioContext()
  if(state==='over'){reset();return}
  if(state==='ready'){fly(match.server);return}
- if(state!=='flight'||!flight.i||swingQueued)return
+ if(state!=='flight'||flight.receiver!==0||swingQueued)return
  const age=now-start,early=flight.d-age
  if(age<flight.bounce&&!canVolley(short,shot,flight.ez*(short?.6705:1.1885))){show('先等球落地');return}
  if(early<-.24)return
@@ -545,17 +577,17 @@ function act(){
 function step(){
  if(state==='end'&&now-start>1.4)ready()
  if(!['flight','miss'].includes(state))return
- const {i,d,bounce,legal,serve,ex}=flight,age=now-start
+ const {i,d,bounce,legal,serve,ex,ez,receiver}=flight,age=now-start
  let f=Math.min(1,age/(d*.81));f=f*f*(3-2*f)
- let pos=moveFrom+(ex-moveFrom)*f
- if(i)me=pos;else ai=pos
+ px[receiver]=moveFrom+(ex-moveFrom)*f
+ pz[receiver]=moveZ+(ez-moveZ)*f
  if(age>=bounce&&flight.letServe&&legal){
  show('擦网 · 重发');status('end','重发');start=now;return
  }
  if(age>=bounce&&!legal){finish(1-i,serve?(short?'发球进厨房':match.second?'双误':'一发失误'):'出界',serve);return}
- if(i&&age>=d-.24&&state==='flight')$('label').textContent='挥拍'
+ if(receiver===0&&age>=d-.24&&state==='flight')$('label').textContent='挥拍'
  if(age>=d){
- if(!i){fly(1,feedback==='PERFECT!'&&shot>1);return}
+ if(receiver!==0){fly(receiver,!i&&feedback==='PERFECT!'&&shot>1);feedback='';return}
  if(swingQueued){show(feedback);fly(0);return}
  if(age>d+.24)finish(1,state==='miss'?'挥早了':'二次落地')
  }
@@ -582,18 +614,46 @@ function frame(ms){
  line([P(x,z+(flight.i?-1:1)*.83,h),P(x,z,h)],'#faff9277',10)
  ball(x,z,h,10)
  }
- const near=state==='ready'||(active&&flight.serve)
- const back=near&&match.server===1?11:9.65,front=near&&match.server===0?11:9.65
- player(ai+1.12,-back,false,now,Math.max(0,1-(now-swingAt[1])*3.5),active&&!flight.i?moving:0)
+ const tags=[]
+ function drawSide(team){
+  const ids=pairs?[team,team+2]:[team]
+  const location=id=>[px[id]+(team?1:-1)*(pairs?.86:1.12),pz[id]+(team?-.45:.45)]
+  ids.sort((a,b)=>P(...location(a))[1]-P(...location(b))[1])
+  for(const id of ids){
+   const [a,b]=location(id),[left,foot]=P(a,b),size=playerSize(b)
+   const receiving=active&&flight.receiver===id
+   if(receiving&&team===0){
+    const r=(53+Math.max(0,1-age/flight.d)*50)*size
+    oval(left,foot,r,r*.42,null,Math.abs(age-flight.d)<=.24?'#ffff50':C,5)
+   }
+   player(a,b,id,now,Math.max(0,1-(now-swingAt[id])*3.5),receiving?moving:0)
+   tags.push([id,left,foot-size*154])
+  }
+ }
+ drawSide(1)
  if(active&&z<0)drawBall()
  net()
- if(active&&flight.i){
- let r=(53+Math.max(0,1-age/flight.d)*50)*(baseline?.75*perspective(front):1)
- oval(...P(me-1.12,front),r,r*.42,null,Math.abs(age-flight.d)<=.24?'#ffff50':C,5)
+ drawSide(0)
+ if(state==='ready'){const i=match.server,b=px[i],k=i?-1:1;const bz=k*(baseline?10.45:9.35),bh=(short?.9:baseline?1.65:3.35)+.14*Math.sin(now*4);ball(b,bz,bh,baseline?8:11);star(...P(b+.18,bz,bh+.52),7,C)}
+ c.save()
+ c.setTransform(ratio,0,0,ratio,0,0)
+ const fs=W<540||H<520?12:16
+ c.font='bold '+fs+'px sans-serif';c.textAlign='center';c.textBaseline='middle'
+ const drawn=[]
+ for(const [id,a,b] of tags){
+  const width=c.measureText(names[id]).width+18,h=fs+9
+  const tx=Math.max(width/2+2,Math.min(W-width/2-2,X+a*scale/33))
+  let ty=Math.max(3,Y+b*scale/33-h)
+  for(const prev of drawn){
+   if(Math.abs(prev.tx-tx)<(width+prev.width)/2+4&&Math.abs(prev.ty-ty)<h+3)
+    ty=prev.ty>h+5?prev.ty-h-3:prev.ty+h+3
+  }
+  drawn.push({tx,ty,width})
+  c.beginPath();c.roundRect(tx-width/2,ty,width,h,7);path(K)
+  c.fillStyle=id%2?'#c5cbd2':'#ffd350';c.fillText(names[id],tx,ty+h/2+1)
  }
- player(me-1.12,front,true,now,Math.max(0,1-(now-swingAt[0])*3.5),active&&flight.i?moving:0)
+ c.restore()
  if(active&&z>=0)drawBall()
- if(state==='ready'){const i=match.server,b=i?ai:me,k=i?-1:1;const bz=k*(baseline?10.45:9.35),bh=(short?.9:baseline?1.65:3.35)+.14*Math.sin(now*4);ball(b,bz,bh,baseline?8:11);star(...P(b+.18,bz,bh+.52),7,C)}
  if(now-toastTime<1||state==='over'){
  c.font='italic 900 33px sans-serif';c.textAlign='center';c.strokeStyle=K;c.lineWidth=7;c.strokeText(toast,0,-64);c.fillStyle='#ffe758';c.fillText(toast,0,-64)
  }
@@ -604,7 +664,7 @@ $('pause').onclick=()=>menu.showModal()
 $('resume').onclick=()=>menu.close()
 $('restart').onclick=()=>{reset();menu.close()}
 $('sound').onclick=()=>{muted=!muted;$('wave').setAttribute('d',muted?'M17 9L23 15M23 9L17 15':'M17 8Q21 12 17 16M20 5Q26 12 20 19');tone(600)}
-sport.onchange=level.onchange=()=>{short=!!sport.selectedIndex;diff=level.selectedIndex;reset();resize();document.activeElement.blur()}
+sport.onchange=level.onchange=()=>{pairs=sport.selectedIndex>=2;short=!!(sport.selectedIndex%2);diff=level.selectedIndex;reset();resize();document.activeElement.blur()}
 onkeydown=e=>{if(room.open)return;if(e.code==='KeyV'&&!e.repeat)toggleCamera()
  if(e.code==='Space'&&!menu.open&&e.target.tagName!=='SELECT'){e.preventDefault();if(!e.repeat)act()}}
 document.onvisibilitychange=()=>{if(!room.open&&document.hidden&&['flight','miss'].includes(state)&&!menu.open)menu.showModal()}

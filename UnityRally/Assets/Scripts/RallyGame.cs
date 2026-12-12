@@ -15,8 +15,10 @@ namespace Rally
         static readonly string[] Signs="白羊 金牛 双子 巨蟹 狮子 处女 天秤 天蝎 射手 摩羯 水瓶 双鱼".Split(' ');
         static readonly string[] Levels={"初级","中级","高级","大师"};
         readonly Dictionary<string,Material> paints=new Dictionary<string,Material>();
-        readonly Transform[] avatars=new Transform[2];
-        readonly SpriteRenderer[,] pieces=new SpriteRenderer[2,3];
+        static readonly string[] Names={"岸边浪千叠","saxon","zxaura","小李飞刀"};
+        readonly Transform[] avatars=new Transform[4];
+        bool pairs;
+        readonly SpriteRenderer[,] pieces=new SpriteRenderer[4,3];
         Sprite[] tails,heads,bodies;
         Transform ball,shadow,ground,spot;
         Camera lens;
@@ -76,15 +78,15 @@ namespace Rally
             pop=AudioClip.Create("Bounce",wave.Length,1,44100,false);
             pop.SetData(wave,0);
             tails=Atlas("Tail");heads=Atlas("Head");bodies=Atlas("Body");
-            for(int i=0;i<2;i++)
+            for(int i=0;i<4;i++)
             {
-                avatars[i]=new GameObject(i==0?"You":"AI").transform;
+                avatars[i]=new GameObject(Names[i]).transform;
                 for(int j=0;j<3;j++)
                 {
                     var sr=new GameObject("Layer "+j).AddComponent<SpriteRenderer>();
                     sr.transform.SetParent(avatars[i],false);
                     sr.sortingOrder=j;
-                    sr.flipX=i==1;
+                    sr.flipX=i%2==1;
                     pieces[i,j]=sr;
                 }
             }
@@ -92,7 +94,7 @@ namespace Rally
         }
         void NewMatch()
         {
-            game=new Round(pickle,level,System.Environment.TickCount);
+            game=new Round(pickle,level,System.Environment.TickCount,pairs);
             paused=false;
             if(ground!=null) Destroy(ground.gameObject);
             ground=new GameObject("Club court").transform;
@@ -135,13 +137,13 @@ namespace Rally
             {
                 lens.transform.position=new Vector3(0,L*.95f+2,-2.14f*L);
                 lens.transform.LookAt(new Vector3(0,0,-.32f*L));
-                lens.fieldOfView=Mathf.Max(44,2*Mathf.Rad2Deg*Mathf.Atan(.43f/lens.aspect));
+                lens.fieldOfView=Mathf.Max(49,2*Mathf.Rad2Deg*Mathf.Atan(.43f/lens.aspect));
             }
             else
             {
                 lens.transform.rotation=Quaternion.Euler(38,-52,0);
                 lens.transform.position=-lens.transform.forward*42;
-                lens.orthographicSize=Mathf.Max(.64f*L+4.6f,(L+5)/lens.aspect);
+                lens.orthographicSize=Mathf.Max(.68f*L+5.4f,(L+5)/lens.aspect);
             }
         }
         void Update()
@@ -163,20 +165,23 @@ namespace Rally
             shadow.position=new Vector3(game.X,.065f,game.Z);
             spot.gameObject.SetActive(game.State==Round.Phase.Flight && game.Age<game.Duration*.73f);
             spot.position=new Vector3(game.BounceX,.062f,game.BounceZ);
-            for(int i=0;i<2;i++)
+            for(int i=0;i<4;i++)
             {
-                bool near=i==0;
+                avatars[i].gameObject.SetActive(i<2||pairs);
+                if(i>=2&&!pairs)continue;
+                bool near=i%2==0;
                 int a=near?animal:(animal==5?6:5),z=near?sign:(sign==4?10:4);
+                if(i>=2){a=(animal+(i==2?4:8))%16; z=(sign+(i==2?3:6))%12;}
                 int frame=0;
                 if(game.State==Round.Phase.Flight)
                 {
-                    if(game.Hitter==i && game.Age<.19f) frame=3;
-                    if(game.Hitter!=i && game.Age<game.Duration*.83f) frame=1+((int)(game.Age*9)%2);
+                    if(game.Striker==i && game.Age<.19f) frame=3;
+                    if(game.Receiver==i && game.Age<game.Duration*.83f) frame=1+((int)(game.Age*9)%2);
                 }
-                float size=pickle?.79f:1;
+                float size=(pickle?.79f:1)*(pairs?.85f:1);
                 float side=near?1:-1;
                 float offset=baseline?.96f:1.26f;
-                avatars[i].position=new Vector3(game.PlayerX[i]-side*offset*size,.08f,-side*(game.Length+.35f));
+                avatars[i].position=new Vector3(game.PlayerX[i]-side*offset*size,.08f,game.PlayerZ[i]-side*.35f);
                 avatars[i].rotation=lens.transform.rotation;
                 avatars[i].localScale=Vector3.one*size;
                 pieces[i,0].sprite=tails[a];
@@ -194,6 +199,37 @@ namespace Rally
         {
             baseline=!baseline;
             PlayerPrefs.SetInt("RallyCamera",baseline?1:0);
+        }
+        readonly Rect[] tags=new Rect[4];
+        void DrawIDs(float scale,float h)
+        {
+            var text=new GUIStyle(GUI.skin.label){font=font,fontSize=17,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter};
+            var saved=GUI.color;
+            for(int i=0;i<(pairs?4:2);i++)
+            {
+                var avatar=avatars[i];
+                Vector3 anchor=lens.WorldToScreenPoint(avatar.position+lens.transform.up*(2.55f*avatar.localScale.y));
+                if(anchor.z<=0)continue;
+                float x=(anchor.x-Screen.width*.5f)/scale+540;
+                float y=(Screen.height-anchor.y)/scale;
+                float width=text.CalcSize(new GUIContent(Names[i])).x+18;
+                Rect r=new Rect(Mathf.Clamp(x-width/2,2,1078-width),Mathf.Clamp(y-31,66,h-104),width,28);
+                // Shift close teammates' tags apart without hiding either name.
+                if(i>=2 && r.Overlaps(tags[i-2]))
+                {
+                    Rect other=tags[i-2];
+                    r.x=x<other.center.x?other.xMin-width-4:other.xMax+4;
+                    r.x=Mathf.Clamp(r.x,2,1078-width);
+                    if(r.Overlaps(other))r.y=other.yMin-30;
+                }
+                tags[i]=r;
+                GUI.color=Tint(Ink);
+                GUI.DrawTexture(r,Texture2D.whiteTexture);
+                GUI.color=Color.white;
+                text.normal.textColor=Tint(i%2==0?"FFD350":"C5CBD2");
+                GUI.Label(r,Names[i],text);
+            }
+            GUI.color=saved;
         }
         void OnGUI()
         {
@@ -224,19 +260,21 @@ namespace Rally
                 }
                 return;
             }
+            DrawIDs(scale,h);
             var m=game.Score;
             GUI.Label(new Rect(8,10,160,54),"一拍即合",style);
             string score=pickle?"11 分制":m.Tie?"抢七":$"盘 {m.Sets[0]}–{m.Sets[1]}   局 {m.Games[0]}–{m.Games[1]}";
-            GUI.Label(new Rect(245,10,590,54),$"玩家  {m.Display(0)} : {m.Display(1)}  AI     {score}    {(m.Server==0?"玩家":"AI")}发球",style);
+            GUI.Label(new Rect(245,10,590,54),pairs?$"双打练习    连续回球 {game.Rally}    最佳 {game.Best}":$"玩家  {m.Display(0)} : {m.Display(1)}  AI     {score}    {(m.Server==0?"玩家":"AI")}发球",style);
             if(GUI.Button(new Rect(854,10,110,54),baseline?"底线":"2.5D",style)) SwitchView();
             if(GUI.Button(new Rect(972,10,100,54),paused?"继续":"暂停",style))paused=!paused;
             if(GUI.Button(new Rect(8,h-68,145,55),pickle?"匹克球":"网球",style)){pickle=!pickle;NewMatch();}
             if(GUI.Button(new Rect(162,h-68,104,55),Levels[level],style)){level=(level+1)%4;NewMatch();}
             if(GUI.Button(new Rect(923,h-68,149,55),"换角色",style))selecting=true;
+            if(GUI.Button(new Rect(765,h-68,145,55),pairs?"切回单打":"双打练习",style)){pairs=!pairs;NewMatch();}
             if(paused)return;
-            if(game.Notice!="")GUI.Label(new Rect(401,70,278,42),game.Notice,style);
+            if(game.Notice!="")GUI.Label(new Rect(18,82,208,42),game.Notice,style);
             GUI.backgroundColor=game.Window?Color.green:Tint(Red);
-            string action=game.State==Round.Phase.Over?"再来一局":game.State==Round.Phase.Ready?(m.Server==0?"发球":"准备接发"):game.Window?"挥拍！":"等待";
+            string action=game.State==Round.Phase.Over?"再来一局":game.State==Round.Phase.Ready?(m.Server==0?"发球":"准备接发"):game.Window?"挥拍！":game.Receiver==2?"队友接球":"等待";
             if(GUI.Button(new Rect(400,h-70,280,58),action+"   SPACE",style)) Hit();
         }
     }

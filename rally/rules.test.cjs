@@ -45,3 +45,21 @@ test('pickleball kitchen line, two-bounce, legal rally and tennis return',()=>{
  assert.ok(!canVolley(true,3,2.13)&&canVolley(true,3,2.14))
  assert.ok(!canVolley(false,1,4)&&canVolley(false,2,4))
 })
+test('doubles alleys count on returns but never on serves',()=>{
+ assert.equal(inside(false,-5,5,false,1,true),true)
+ assert.equal(inside(false,-5,5,true,1,true),false)
+ assert.equal(inside(false,-5,5,false,1,false),false)
+ assert.equal(inside(true,-5,5,false,1,true),false)
+})
+test('depth and lateral sampling skip the last landing band',()=>{
+ const vary=require('node:vm').runInNewContext(
+  source.slice(source.indexOf('function vary('),source.indexOf('function fly('))+';vary')
+ for(const [lo,hi,gap] of [[2.7,8.8,1.4],[2.8,5.2,.65],[-.78,.78,.19],[.28,.77,.13]]){
+  let prev=lo
+  for(let i=0;i<500;i++){
+   const x=vary(lo,hi,prev,gap)
+   assert.ok(x>=lo&&x<=hi&&Math.abs(x-prev)>=gap-1e-10)
+   prev=x
+  }
+ }
+})

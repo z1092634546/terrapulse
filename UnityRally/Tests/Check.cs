@@ -27,6 +27,31 @@ class Check
             }
             Verify(r.Score.Winner==(k%4<2?0:1));
         }
-        Console.WriteLine("Scoring + 16 simulated matches passed");
+        // Every half should see deep and short balls without consecutive identical targets.
+        for(int k=0;k<8;k++)
+        {
+            var r=new Round(k%2==1,k/2,k+42,true);
+            float[] x={99,99},z={99,99};
+            int receivers=0, hits=0;
+            bool deep=false,shortBall=false;
+            for(int tick=0;tick<50000;tick++)
+            {
+                int previousShot=r.Shot;
+                if(r.State==Round.Phase.Ready || (r.Window && r.Age>=r.Duration-.04f))r.Swing();
+                r.Step(.025f);
+                if(r.State!=Round.Phase.Flight || r.Shot==previousShot)continue;
+                int i=r.Hitter;
+                Verify(r.Receiver%2!=i && r.Striker%2==i);
+                Verify(Math.Abs(x[i]-r.BounceX)>.001f && Math.Abs(z[i]-r.BounceZ)>.001f);
+                x[i]=r.BounceX;z[i]=r.BounceZ;
+                if(r.Shot==1 || !r.Legal())continue;
+                receivers|=1<<r.Receiver;
+                deep|=Math.Abs(r.BounceZ)>.80f*r.Length;
+                shortBall|=Math.Abs(r.BounceZ)<.40f*r.Length;
+                hits++;
+            }
+            Verify(hits>100 && deep && shortBall && receivers==15 && r.Best>1);
+        }
+        Console.WriteLine("Scoring, 16 singles matches and 8 doubles drills passed");
     }
 }
