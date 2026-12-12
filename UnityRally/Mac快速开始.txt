@@ -1,0 +1,18 @@
+一拍即合  /  Apple M3
+
+仅试玩
+解压后用 Safari 或 Chrome 打开同级 rally 文件夹的 index.html，选择角色后按空格发球或回击，V 切换镜头。无需安装开发工具。
+
+使用 Unity 开发
+1. 从 https://unity.com/download 下载 Unity Hub 并放入“应用程序”，登录自己的 Unity ID，按资格激活许可。
+2. 在 Installs 中选 Unity 6.7 LTS 最新修补版，选择 Apple Silicon / ARM64。现阶段本机试玩无需额外安装 iOS 或 Android 模块。
+3. Projects → Add → Add project from disk，选 UnityRally 文件夹。若 Hub 提示版本有差异，选择已安装的 6000.7 LTS 修补版。
+4. 双击 Assets/Scenes/Court.unity，点击 Play。球场在运行时加载，进入 Game 视图后可用空格、V、Esc 和按钮。
+5. 自选快捷入口 OpenMac.command 会在默认安装目录寻找原生编辑器。找不到时打开 Hub 或官方下载页。若 macOS 阻止脚本，按以上步骤在 Hub 手动打开即可。
+
+在 M3 上导出本机应用
+File → Build Profiles → macOS，必要时选择 Switch Platform。
+确认 Scene List 中已勾选 Assets/Scenes/Court.unity。若使用自定义配置，请继承全局场景列表。
+Architecture 选择 Apple Silicon，点击 Build And Run，输出到 Builds/Rally.app。
+如果希望同时兼容 Intel Mac，选择 Intel 64-bit + Apple Silicon。
+本包提供源码，尚未在 macOS 或 Unity 编辑器中构建验证，未包含签名的 .app。
