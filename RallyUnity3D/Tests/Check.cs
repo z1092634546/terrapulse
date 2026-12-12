@@ -5,6 +5,18 @@ class Check
     static void Verify(bool condition,[System.Runtime.CompilerServices.CallerLineNumber] int line=0){if(!condition)throw new Exception("Check failed on line "+line);}
     static void Main()
     {
+        var poster=CourtLook.Poster;
+        Verify(!poster.baseline && poster.exposure==0 && poster.ink>0 && poster.print>0);
+        Verify(Math.Abs(Math.Sin(CourtLook.Pitch*Math.PI/180)-.64)<.0001);
+        foreach(bool small in new[]{false,true})
+        foreach(float aspect in new[]{1.3f,4f/3,16f/9,2.2f}){
+            double half=CourtLook.HalfHeight(small,aspect);
+            double a=-CourtLook.Yaw*Math.PI/180;
+            double w=small?5.8:8.7,d=small?10.3:15.5;
+            Verify(half*aspect>w*Math.Cos(a)+d*Math.Sin(a)+.3);
+            Verify(half>(w*Math.Sin(a)+d*Math.Cos(a))*.64+1.4);
+        }
+        Console.WriteLine("Passed poster projection and safe court bounds");
         var m=new Match(false);
         for(int n=0;n<3;n++)m.Award(1);
         Verify(m.Situation=="破发点");

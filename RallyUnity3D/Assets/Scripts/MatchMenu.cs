@@ -184,6 +184,7 @@ namespace Rally
 
         void Rest(float mid,float h)
         {
+            if(tuning){LookPanel();return;}
             float y=h*.5f-189;
             Card(new Rect(mid-383,y,766,385),Paper,24,4,6);
             Text(new Rect(mid-378,y+14,756,58),confirmExit?"结束本次运动？":"中场休息",34);
@@ -196,14 +197,15 @@ namespace Rally
             Text(new Rect(mid-375,y+83,750,40),confirmExit?summary:rules,20,Pine);
             if(!confirmExit){
                 Text(new Rect(mid-358,y+135,716,37),dual?"1P 右侧或空格键，2P 左侧或 F 键":"点球场或按空格键挥拍，自动发球和跑位。",21);
-                if(Button(new Rect(mid-347,y+196,157,55),musicOn?"音乐 开":"音乐 关",22)){
+                if(Button(new Rect(mid-352,y+196,132,55),musicOn?"音乐 开":"音乐 关",22)){
                     musicOn=!musicOn;PlayerPrefs.SetInt("RallyMusic",musicOn?1:0);
                 }
-                if(Button(new Rect(mid-170,y+196,157,55),fxOn?"音效 开":"音效 关",22)){
+                if(Button(new Rect(mid-209,y+196,132,55),fxOn?"音效 开":"音效 关",22)){
                     fxOn=!fxOn;PlayerPrefs.SetInt("RallyFX",fxOn?1:0);
                 }
-                if(Button(new Rect(mid+12,y+196,157,55),"更换形象",22)){OpenEditor();return;}
-                if(Button(new Rect(mid+190,y+196,157,55),"重新开始",22)){NewMatch();return;}
+                if(Button(new Rect(mid-66,y+196,132,55),"画面调节",22,Sun)){tuning=true;return;}
+                if(Button(new Rect(mid+220,y+196,132,55),"更换形象",22)){OpenEditor();return;}
+                if(Button(new Rect(mid+77,y+196,132,55),"重新开始",22)){NewMatch();return;}
             }else if(Recording)Text(new Rect(mid-360,y+177,720,46),"退出时会自动保存录屏",22);
             if(Button(new Rect(mid-308,y+291,290,62),confirmExit?(coop?"结束并结算":"确认退出"):"结束运动",25,Tomato,Paper)){
                 if(!confirmExit){confirmExit=true;return;}
@@ -231,7 +233,15 @@ namespace Rally
             DrawIDs(scale,h);
             Broadcast(mid,h);
             if(selecting)return;
-            if(paused){Rest(mid,h);return;}
+            if(IsPosterPreview){
+                if(Button(new Rect(14,h-88,165,64),"返回大厅",23))EndPosterPreview(false);
+                if(Button(new Rect(canvasWidth-196,h-88,182,64),"开始比赛",23,Tomato,Paper))EndPosterPreview(true);
+                return;
+            }
+            if(paused){
+                if(!PreviewingLook||confirmExit||tuning)Rest(mid,h);
+                return;
+            }
             float y=h-88;
             if(Button(new Rect(14,y,95,70),"暂停",23)){paused=true;return;}
             if(Button(new Rect(121,y,110,70),baseline?"底线":"2.5D",24,Sun)){SwitchView();return;}

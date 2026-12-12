@@ -23,7 +23,7 @@ namespace Rally
         Transform ball,shadow,ground,spot;
         Camera lens;
         Round game;
-        bool pickle,baseline,paused;
+        bool pickle,paused;
         int level;
         int animal => player.Animal;
         int sign => player.Sign;
@@ -85,14 +85,13 @@ namespace Rally
                 Screen.autorotateToPortrait=Screen.autorotateToPortraitUpsideDown=false;
                 Screen.orientation=ScreenOrientation.AutoRotation;
             }
-            baseline=PlayerPrefs.GetInt("RallyCamera",1)==1;
             LoadClub();
             font=Font.CreateDynamicFontFromOSFont(new[]{"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Droid Sans Fallback","Arial Unicode MS","Arial"},20);
             if(Camera.main!=null) Camera.main.gameObject.SetActive(false);
             lens=new GameObject("Court camera").AddComponent<Camera>();
             lens.gameObject.AddComponent<AudioListener>();
             lens.clearFlags=CameraClearFlags.SolidColor;
-            lens.backgroundColor=Tint("FAEAC6");
+            InitLook();
             speaker=gameObject.AddComponent<AudioSource>();
             foreach(string id in new[]{"Bounce","Strings","Paddle","Swing","Point","Lost","Perfect"})
                 sounds[id]=Resources.Load<AudioClip>("Audio/"+id);
@@ -117,12 +116,18 @@ namespace Rally
             }
             NewMatch();
             for(int i=0;i<4;i++)tagHeights[i]=HeightMetres*OnCourtScale;
+            #if UNITY_EDITOR
+            if(UnityEditor.SessionState.GetBool(PreviewKey,false)){
+                UnityEditor.SessionState.EraseBool(PreviewKey);
+                PreviewPoster();
+            }
+            #endif
         }
         void NewMatch()
         {
             game=new Round(pickle,level,System.Environment.TickCount,pairs,bad,coop,dual);
             session=new PlayerRecord.Entry { Level=level, Pickle=pickle, Bad=bad, Coop=coop, WithFriend=dual && friendGame };
-            confirmExit=false;
+            confirmExit=tuning=false;
             paused=false;
             if(ground!=null) Destroy(ground.gameObject);
             ground=new GameObject("Club court").transform;
@@ -192,12 +197,7 @@ namespace Rally
                 lens.transform.LookAt(new Vector3(0,0,-.32f*L));
                 lens.fieldOfView=Mathf.Max(49,2*Mathf.Rad2Deg*Mathf.Atan(.43f/lens.aspect));
             }
-            else
-            {
-                lens.transform.rotation=Quaternion.Euler(38,-52,0);
-                lens.transform.position=-lens.transform.forward*42;
-                lens.orthographicSize=Mathf.Max(.68f*L+5.4f,(L+5)/lens.aspect);
-            }
+            else FramePoster();
         }
         void Update()
         {
@@ -208,8 +208,14 @@ namespace Rally
             else
             {
                 if(Input.GetKeyDown(KeyCode.V)) SwitchView();
-                if(Input.GetKeyDown(KeyCode.Escape)){paused=!paused;confirmExit=false;}
-                if(!paused)
+                if(IsPosterPreview){
+                    if(Input.GetKeyDown(KeyCode.Escape))EndPosterPreview(false);
+                    else if(Input.GetKeyDown(KeyCode.Space))EndPosterPreview(true);
+                }else if(Input.GetKeyDown(KeyCode.Escape)){
+                    if(tuning)Look.Save();
+                    paused=!paused;confirmExit=tuning=false;
+                }
+                if(!paused&&!selecting)
                 {
                     if(Input.GetKeyDown(KeyCode.Space))Hit();
                     if(dual && Input.GetKeyDown(KeyCode.F))Hit(2);
@@ -282,6 +288,7 @@ namespace Rally
                 int face=baseline&&near ? 9 : i==0 ? player.Expression : 0;
                 pieces[i,2].sprite=heads[a+16*face];
             }
+            GroundShadows();
             ring.enabled=game.Incoming;
             if(game.Incoming){
                 var pos=avatars[game.Receiver].position;
@@ -308,8 +315,9 @@ namespace Rally
         }
         void SwitchView()
         {
-            baseline=!baseline;
-            PlayerPrefs.SetInt("RallyCamera",baseline?1:0);
+            var v=Look;
+            v.baseline=!baseline;
+            ApplyLook(v);
         }
         readonly Rect[] tags=new Rect[4];
         void DrawIDs(float scale,float h)

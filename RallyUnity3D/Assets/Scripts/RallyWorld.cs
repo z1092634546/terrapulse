@@ -49,6 +49,7 @@ namespace Rally
                 Destroy(root.gameObject);
                 return null;
             }
+            bool scenery=key=="SportPark";
             foreach(Renderer r in root.GetComponentsInChildren<Renderer>(true)){
                 var mm=r.sharedMaterials;
                 for(int j=0;j<mm.Length;j++){
@@ -57,18 +58,14 @@ namespace Rally
                     int start=name.IndexOf("RC_",StringComparison.Ordinal);
                     if(start<0 || name.Length<start+9)continue;
                     string label=name.Substring(start);
+                    string id=(scenery?"Park/":"Player/")+label;
                     Material mat;
-                    if(!swatches.TryGetValue(label,out mat)){
+                    if(!swatches.TryGetValue(id,out mat)){
                         Color color;
                         int first=label[3]=='#'?4:3;
                         if(label.Length<first+6||!ColorUtility.TryParseHtmlString("#"+label.Substring(first,6),out color))continue;
-                        mat=new Material(mm[j]){name=label};
-                        if(mat.HasProperty("_Color"))mat.color=color;
-                        if(mat.HasProperty("_BaseColor"))mat.SetColor("_BaseColor",color);
-                        bool shiny=label.Contains("_Eye")||label.Contains("_Gloss");
-                        if(mat.HasProperty("_Metallic"))mat.SetFloat("_Metallic",label.Contains("_Brass")?.61f:0);
-                        if(mat.HasProperty("_Glossiness"))mat.SetFloat("_Glossiness",shiny?.8f:label.Contains("_Court")?.15f:.4f);
-                        swatches.Add(label,mat);
+                        mat=PrintMaterial(label,color,scenery);
+                        swatches.Add(id,mat);
                     }
                     mm[j]=mat;
                 }
@@ -82,25 +79,11 @@ namespace Rally
                 triedPark=true;
                 park=Import("SportPark",transform);
                 if(park!=null){
-                    var sun=new GameObject("Club • sunshine").AddComponent<Light>();
-                    sun.transform.SetParent(transform,false);
-                    sun.type=LightType.Directional;
-                    sun.transform.rotation=Quaternion.LookRotation(new Vector3(.6f,-1,.72f));
-                    sun.color=new Color(1,.956f,.875f);
-                    sun.intensity=1.16f;
-                    sun.shadows=LightShadows.Soft;
-                    sun.shadowStrength=.66f;
-                    sun.shadowBias=.025f;
-                    RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Trilight;
-                    RenderSettings.ambientSkyColor=new Color(.79f,.85f,.90f);
-                    RenderSettings.ambientEquatorColor=new Color(.62f,.60f,.55f);
-                    RenderSettings.ambientGroundColor=new Color(.5f,.44f,.39f);
-                    lens.backgroundColor=Tint("ABDDE5");
-                    lens.nearClipPlane=.38f;
-                    lens.farClipPlane=115;
+                    parkParts=park.GetComponentsInChildren<Renderer>(true);
                     park.gameObject.SetActive(!selecting);
                 }
             }
+            UpdateCourtLayers();
             if(!park)return false;
             park.localPosition=new Vector3(pickle?16.2f:bad?-16.2f:0,0,0);
             return true;
@@ -219,14 +202,28 @@ namespace Rally
             float back=moving&&id==game.Receiver?Mathf.Clamp01(1-(game.Duration-game.Age)/.23f):0;
             float side=(id%2==0)?1:-1;
             float bob=.064f*stride*Mathf.Abs(Mathf.Sin(15*motionTime));
-            root.localScale=Vector3.one*OnCourtScale;
-            root.rotation=Quaternion.Euler(0,side>0?0:180,0);
-            root.position=new Vector3(game.PlayerX[id]-side*1.12f,.02f+bob,game.PlayerZ[id]-side*.47f);
-            tagHeights[id]=(Crown[species]+.04f)*OnCourtScale;
+            float crown=(Crown[species]+.04f)*OnCourtScale;
+            if(baseline){
+                root.localScale=Vector3.one*OnCourtScale;
+                root.rotation=Quaternion.Euler(0,side>0?0:180,0);
+                root.position=new Vector3(game.PlayerX[id]-side*1.12f,.02f+bob,game.PlayerZ[id]-side*.47f);
+                tagHeights[id]=crown;
+            }else{
+                // Match the canvas game's three-quarter poses. Keep the two rackets on
+                // the inside, with the hit targets and the shadows at the foot pivots.
+                root.localScale=new Vector3(-side,1,1)*OnCourtScale;
+                root.rotation=Quaternion.Euler(-23,180+CourtLook.Yaw-side*12,0);
+                root.position=new Vector3(game.PlayerX[id],.10f+bob,game.PlayerZ[id])
+                             -lens.transform.right*(side*1.10f);
+                tagHeights[id]=1.25f*crown;
+            }
             model.Move(motionTime,stride,hit-.52f*back,(bad?.8f:.09f)+hit*.2f);
             return true;
         }
         void ReleaseSwatches(){
+            if(Current==this)Current=null;
+            if(paper)Destroy(paper);
+            if(lens)Destroy(lens.gameObject);
             foreach(var paint in swatches.Values)if(paint!=null)Destroy(paint);
         }
     }
