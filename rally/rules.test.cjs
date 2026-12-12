@@ -81,3 +81,23 @@ test('broadcast keeps server, second serve, big points and set result distinct',
  context.match=new Match(true);context.short=true;context.match.award(1)
  assert.equal(serveText(),'对方右区发球')
 })
+test('court and all 16 silhouettes share a metre scale in both cameras',()=>{
+ const env={S:33,depth:.031,angle:1.02,tilt:.4,animal:0}
+ const {metres,P,playerSize,headTop}=require('node:vm').runInNewContext(
+  source.slice(source.indexOf('const tennis='),source.indexOf('function edge('))+
+  source.slice(source.indexOf('function perspective('),source.indexOf('// Rally coordinates'))+
+  source.slice(source.indexOf('const headTop='),source.indexOf('function player('))+
+  ';({metres,P,playerSize,headTop})',env)
+ for(const short of [true,false])for(const baseline of [true,false]){
+  Object.assign(env,{short,baseline})
+  const units=metres()
+  assert.ok(Math.abs(units.x*10-(short?6.10:10.97))<1e-9)
+  assert.ok(Math.abs(units.z*20-(short?13.41:23.77))<1e-9)
+  for(let animal=0;animal<16;animal++)for(const z of [-10,0,10]){
+   env.animal=animal
+   const pixels=playerSize(z,0)*(116-headTop[animal])/.68
+   const perMetre=P(0,z)[1]-P(0,z,1)[1]
+   assert.ok(Math.abs(pixels/perMetre-1.7)<1e-9)
+  }
+ }
+})

@@ -43,6 +43,9 @@ namespace Rally
             Color result; ColorUtility.TryParseHtmlString("#"+hex,out result);
             return result;
         }
+        // 128px cells, sole at row 116 (excluding shadow). Top rows include ears.
+        const float HeightMetres=1.70f;
+        static readonly int[] HeadTop={28,19,19,15,29,8,26,24,29,19,28,30,29,24,28,19};
         static Sprite[] Atlas(string key)
         {
             var texture=new Texture2D(2,2,TextureFormat.RGBA32,false);
@@ -51,7 +54,7 @@ namespace Rally
             var sprites=new Sprite[cols*rows];
             for(int i=0;i<sprites.Length;i++)
                 sprites[i]=Sprite.Create(texture,new Rect(i%cols*128,(rows-1-i/cols)*128,128,128),
-                    new Vector2(.5f,15f/128),42,0,SpriteMeshType.FullRect);
+                    new Vector2(.5f,12f/128),42,0,SpriteMeshType.FullRect);
             return sprites;
         }
         Transform Shape(string hex,Vector3 pos,Vector3 scale,PrimitiveType type=PrimitiveType.Cube)
@@ -139,12 +142,12 @@ namespace Rally
                 for(int j=0;j<3;j++)
                     Shape(j==1?"508553":"78A34D",new Vector3(edge-i,.53f,i*(L-1+j)),Vector3.one*1.45f,PrimitiveType.Sphere);
             }
-            float net=pickle?.865f:.914f, span=w+.91f;
+            float net=pickle?.865f:.914f, span=pickle?w+.305f:(pairs?outer:w)+.914f;
             for(int i=-1;i<=1;i+=2)Box(Ink,i*span,.54f,0,.14f,1.08f,.14f);
             for(int j=1;j<=4;j++)Box(Ink,0,j*net/5,0,2*span,.027f,.025f);
             for(float x=-span;x<span;x+=.29f)Box(Ink,x,net/2,0,.024f,net,.025f);
             Box(Milk,0,net,0,2*span,.09f,.07f);
-            ball=Shape("F1FF32",Vector3.zero,Vector3.one*.38f,PrimitiveType.Sphere);
+            ball=Shape("F1FF32",Vector3.zero,Vector3.one*.24f,PrimitiveType.Sphere);
             shadow=Shape("185D53",Vector3.zero,new Vector3(.46f,.02f,.36f),PrimitiveType.Sphere);
             ring=new GameObject("Receiving ring").AddComponent<LineRenderer>();
             ring.transform.SetParent(ground,false);
@@ -213,11 +216,11 @@ namespace Rally
                     if(game.Striker==i && game.Age<.19f) frame=3;
                     else if(game.Speed[i]>.45f) frame=1+((int)(game.Age*10)%2);
                 }
-                float size=(pickle?.79f:1)*(pairs?.85f:1);
+                float size=HeightMetres*42f/(116-HeadTop[a]);
                 float side=near?1:-1;
-                float offset=baseline?.96f:1.26f;
+                float offset=baseline?1.06f:1.28f;
                 avatars[i].position=new Vector3(game.PlayerX[i]-side*offset*size,.08f+(frame==1||frame==2?.09f*Mathf.Abs(Mathf.Sin(game.Age*31.4f)):0),game.PlayerZ[i]-side*.35f);
-                avatars[i].rotation=lens.transform.rotation;
+                avatars[i].rotation=Quaternion.Euler(0,lens.transform.eulerAngles.y,0);
                 avatars[i].localScale=Vector3.one*size;
                 pieces[i,0].sprite=tails[a];
                 pieces[i,1].sprite=bodies[((pickle?8:0)+frame)*12+z];
@@ -250,12 +253,12 @@ namespace Rally
         readonly Rect[] tags=new Rect[4];
         void DrawIDs(float scale,float h)
         {
-            var text=new GUIStyle(GUI.skin.label){font=font,fontSize=17,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter};
+            var text=new GUIStyle(GUI.skin.label){font=font,fontSize=21,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter};
             var saved=GUI.color;
             for(int i=0;i<(pairs?4:2);i++)
             {
                 var avatar=avatars[i];
-                Vector3 anchor=lens.WorldToScreenPoint(avatar.position+lens.transform.up*(2.55f*avatar.localScale.y));
+                Vector3 anchor=lens.WorldToScreenPoint(avatar.position+Vector3.up*HeightMetres);
                 if(anchor.z<=0)continue;
                 float x=(anchor.x-left)/scale;
                 float y=(Screen.height-anchor.y-top)/scale;
@@ -272,10 +275,16 @@ namespace Rally
                     if(r.Overlaps(other))r.y=other.yMin-30;
                 }
                 tags[i]=r;
-                GUI.color=Tint(Ink);
-                GUI.DrawTexture(r,Texture2D.whiteTexture);
-                GUI.color=Color.white;
-                text.normal.textColor=Tint(i%2==0?"FFD350":"C5CBD2");
+                // Stroke only the glyphs, with a consistent thickness in screen pixels.
+                text.normal.textColor=Tint(i%2==0?"B67B08":"636A74");
+                float stroke=Mathf.Max(1.25f/scale,1.75f);
+                for(int j=0;j<8;j++){
+                    float angle=j*Mathf.PI/4;
+                    var outline=r;
+                    outline.position+=new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*stroke;
+                    GUI.Label(outline,Names[i],text);
+                }
+                text.normal.textColor=Color.white;
                 GUI.Label(r,Names[i],text);
             }
             GUI.color=saved;
