@@ -1,0 +1,13 @@
+一拍即合   /   Unity 通用 FBX 素材
+
+解压后把 RallyModels 文件夹拖入 Unity 的 Project 面板的 Assets 中。等待导入完成，再把 SportPark 或任意动物拖入场景的 Hierarchy。
+这个素材包只提供三维模型和骨骼，方便放入已有项目。需要开局、选装和打球功能时，请用单独的 RallyUnity3D 工程。
+动物采用默认微笑、水瓶座球衣、空手待机的造型。脚底为原点，1 个 Unity 单位对应 1 米。骨架按 Generic 使用，保留尾巴和四肢骨骼。ESFJ 水豚没有外露尾巴。
+SportPark 包含网球、匹克球和羽毛球场地，以及长凳、围栏、招牌、树木和会所。模型为可视资产，未附带碰撞体、摄像机和脚本。场地通过 RC_Origin、RC_Up、RC_Forward 三个空节点标记中点、向上和朝前的方向。
+在使用 URP 或 HDRP 的项目中如出现粉色材质，请把导入的材质提取并转换为项目对应的渲染管线。
+
+INTJ  雪豹      INTP  猫头鹰    ENTJ  狼        ENTP  袋鼠
+INFJ  白狐狸    INFP  白兔      ENFJ  棕熊      ENFP  松鼠
+ISTJ  狮子      ISFJ  羊驼      ESTJ  狐獴      ESFJ  水豚
+ISTP  蜜獾      ISFP  小熊猫    ESTP  猎豹      ESFP  鹦鹉
+
