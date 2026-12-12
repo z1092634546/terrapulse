@@ -9,6 +9,20 @@ namespace Rally
         public int Server, Winner = -1;
         public bool Second, Tie;
         int first;
+        public string LastSet="";
+        public string Situation {
+            get {
+                if(Winner>=0)return "全场结束";
+                if(Pickle)return Math.Max(Points[0],Points[1])>=10 && Points[0]!=Points[1]?"赛点":"11 分制";
+                if(!Tie && Math.Min(Points[0],Points[1])>=3 && Points[0]==Points[1])return "平分";
+                int i=Points[0]>Points[1]?0:1;
+                if(Points[i]>(Points[1-i]) && Points[i]>=(Tie?6:3)){
+                    if(Tie || (Games[i]>=5 && Games[i]>Games[1-i]))return Sets[i]==1?"赛点":"盘点";
+                    return i==Server?"局点":"破发点";
+                }
+                return Tie?"抢七":$"第 {Sets[0]+Sets[1]+1} 盘";
+            }
+        }
         public Match(bool pickle) { Pickle = pickle; }
         public bool Right => (Pickle ? Points[Server] : Points[0]+Points[1]) % 2 == 0;
         public string Display(int i)
@@ -45,7 +59,7 @@ namespace Rally
             Server=1-(Tie?first:Server);
             if (Tie || (Games[i]>=6 && Games[i]-Games[other]>=2))
             {
-                Tie=false;
+                LastSet=$"{Games[0]} – {Games[1]}"; Tie=false;
                 Games[0]=Games[1]=0;
                 if (++Sets[i]==2) Winner=i;
                 return "SET";
@@ -70,13 +84,17 @@ namespace Rally
         public int Striker, Receiver, Best;
         public int Rally => Math.Max(0,Shot-1);
         readonly float[] lastX={-99,-99},lastDepth={-99,-99};
-        float moveZ;
+        readonly float[] fromX=new float[4],fromZ=new float[4],goalX=new float[4],goalZ=new float[4];
+        public readonly float[] Speed=new float[4];
+        public int PointWinner=-1;
+        public string Result="", Reason="";
+        public string Serve => (Score.Server==0?"我方":"对方")+(Score.Right?"右区":"左区")+(Score.Pickle?"发球":Score.Second?"二发":"一发");
         public int Hitter, Shot;
         public string Notice="";
         public bool Incoming => State==Phase.Flight && Receiver==0;
         public bool Window => Incoming && Age>=Duration-.24f && !early;
         public bool Queued { get; private set; }
-        float startX,startZ,endX,endZ,moveStart;
+        float startX,startZ,endX,endZ;
         bool early,perfect,let;
         public Round(bool pickle,int level,int seed,bool pairs=false)
         {
@@ -95,8 +113,9 @@ namespace Rally
             PlayerZ[0]=-Length; PlayerZ[1]=Length;
             PlayerZ[2]=-Length*.94f; PlayerZ[3]=Length*.94f;
             X=PlayerX[Hitter]; Z=(Hitter==0?-1:1)*Length; Y=Score.Pickle?.7f:1.7f;
-            Notice=Score.Second?"SECOND SERVE":"";
+            Notice="";
         }
+        public void Next(){ if(State==Phase.Break)Prepare(); }
         public void Swing()
         {
             if (State==Phase.Ready) { Launch(Score.Server,false); return; }
@@ -151,7 +170,19 @@ namespace Rally
             endZ=BounceZ+dir*travel;
             endX=BounceX+slope*(endZ-BounceZ);
             Receiver=1-i+(Pairs && dir*endX>0?2:0);
-            moveStart=PlayerX[Receiver]; moveZ=PlayerZ[Receiver];
+            for(int k=0;k<(Pairs?4:2);k++)
+            {
+                fromX[k]=PlayerX[k]; fromZ[k]=PlayerZ[k];
+                float side=k%2==0?-1:1;
+                float home=k<2?-side:side;
+                // Recover after the swing and stagger partners at opposite depths.
+                goalX[k]=(Pairs?home*lane*.46f:0)+BounceX*.19f;
+                float depthHome=Pairs?(k%2!=i?(Math.Abs(endZ)>.72f*Length?.41f:.84f):
+                    k==Striker?.82f:.48f):.84f;
+                if(serve && Score.Pickle && i==k%2)depthHome=.96f;
+                goalZ[k]=side*Length*depthHome;
+            }
+            goalX[Receiver]=endX; goalZ[Receiver]=endZ;
         }
         public bool Legal()
         {
@@ -159,30 +190,38 @@ namespace Rally
             if (Shot!=1) return true;
             return startX*BounceX<=0 && (Score.Pickle?Math.Abs(BounceZ)>Service:Math.Abs(BounceZ)<=Service);
         }
-        void Finish(string text)
+        void Finish(string reason,int winner=-1,bool fault=false)
         {
+            Reason=reason; PointWinner=winner;
+            Result=Pairs?"PRACTICE":winner<0?"LET":fault?Score.Fault():Score.Award(winner);
+            if(Result=="SECOND SERVE" || Result=="SIDE OUT" || Pairs)PointWinner=-1;
             State=Score.Winner<0?Phase.Break:Phase.Over;
-            Notice=Score.Winner<0?text:Score.Winner==0?"YOU WIN":"AI WINS";
+            Notice="";
             Age=0;
         }
         public void Step(float dt)
         {
             Age+=dt;
-            if (State==Phase.Break && Age>=1.25f) Prepare();
+            if (State==Phase.Break && Age>=2.35f) Prepare();
             if (State!=Phase.Flight) return;
             float t=Age/Duration, u=t/.73f, v=(t-.73f)/.27f;
-            float f=Math.Min(1,t/.83f);
-            f=f*f*(3-2*f);
-            PlayerX[Receiver]=moveStart+(endX-moveStart)*f;
-            PlayerZ[Receiver]=moveZ+(endZ-moveZ)*f;
+            for(int k=0;k<(Pairs?4:2);k++)
+            {
+                float delay=k==Striker?.16f:0;
+                float f=Math.Min(1,Math.Max(0,(t-delay)/(.86f-delay)));
+                f=f*f*(3-2*f);
+                float x=fromX[k]+(goalX[k]-fromX[k])*f, z=fromZ[k]+(goalZ[k]-fromZ[k])*f;
+                Speed[k]=(Math.Abs(x-PlayerX[k])+Math.Abs(z-PlayerZ[k]))/Math.Max(.001f,dt);
+                PlayerX[k]=x;PlayerZ[k]=z;
+            }
             if (u<1)
             {
                 X=startX+(BounceX-startX)*u; Z=startZ+(BounceZ-startZ)*u;
                 Y=(Shot==1 && Score.Pickle?.7f:1.7f)*(1-u)+(let?2.1f:7.8f)*u*(1-u);
                 return;
             }
-            if (!Legal()) { Finish(Pairs?"OUT":Shot==1?Score.Fault():"OUT  +  "+Score.Award(1-Hitter)); return; }
-            if (let) { Finish("LET"); return; }
+            if (!Legal()) { Finish(Shot!=1?"出界":Score.Pickle?"发球进厨房":Score.Second?"双误":"一发失误",1-Hitter,Shot==1); return; }
+            if (let) { Finish("擦网重发"); return; }
             X=BounceX+(endX-BounceX)*v; Z=BounceZ+(endZ-BounceZ)*v;
             Y=Math.Max(0,1.7f*v*(1-(Age-Duration)/.24f));
             if (t<1) return;
@@ -191,7 +230,7 @@ namespace Rally
                 X=endX; Z=endZ; Y=1.7f;
                 Launch(Receiver,Receiver==0 && perfect);
             }
-            else if (Age>=Duration+.24f) Finish(Pairs?"MISS":(early?"EARLY  ":"MISS  ")+Score.Award(1));
+            else if (Age>=Duration+.24f) Finish(early?"挥拍过早":"二次落地",1);
         }
     }
 }

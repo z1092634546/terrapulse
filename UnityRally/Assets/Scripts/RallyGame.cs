@@ -27,7 +27,17 @@ namespace Rally
         int animal,sign,level;
         Font font;
         AudioSource speaker;
-        AudioClip pop;
+        AudioSource music;
+        bool fxOn, musicOn;
+        LineRenderer ring;
+        float left,top,canvasWidth;
+        readonly Dictionary<string,AudioClip> sounds=new Dictionary<string,AudioClip>();
+        void Sound(string id)
+        {
+            if(fxOn && sounds[id]!=null)speaker.PlayOneShot(sounds[id]);
+        }
+        void OnApplicationPause(bool value){ if(value && !selecting)paused=true; }
+        void OnApplicationFocus(bool value){ if(!value && !selecting)paused=true; }
         static Color Tint(string hex)
         {
             Color result; ColorUtility.TryParseHtmlString("#"+hex,out result);
@@ -62,21 +72,30 @@ namespace Rally
         }
         void Start()
         {
-            baseline=PlayerPrefs.GetInt("RallyCamera")==1;
+            if(Application.isMobilePlatform){
+                Screen.autorotateToLandscapeLeft=Screen.autorotateToLandscapeRight=true;
+                Screen.autorotateToPortrait=Screen.autorotateToPortraitUpsideDown=false;
+                Screen.orientation=ScreenOrientation.AutoRotation;
+            }
+            baseline=PlayerPrefs.GetInt("RallyCamera",Application.isMobilePlatform?1:0)==1;
             animal=PlayerPrefs.GetInt("RallyAnimal");
             sign=PlayerPrefs.GetInt("RallySign");
             selecting=!PlayerPrefs.HasKey("RallyAnimal");
-            font=Font.CreateDynamicFontFromOSFont(new[]{"Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Arial Unicode MS","Arial"},20);
+            font=Font.CreateDynamicFontFromOSFont(new[]{"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Droid Sans Fallback","Arial Unicode MS","Arial"},20);
             if(Camera.main!=null) Camera.main.gameObject.SetActive(false);
             lens=new GameObject("Court camera").AddComponent<Camera>();
             lens.gameObject.AddComponent<AudioListener>();
             lens.clearFlags=CameraClearFlags.SolidColor;
             lens.backgroundColor=Tint("FAEAC6");
             speaker=gameObject.AddComponent<AudioSource>();
-            float[] wave=new float[4410];
-            for(int j=0;j<wave.Length;j++)wave[j]=.26f*Mathf.Sin(j*.081f)*Mathf.Exp(-j*.0013f);
-            pop=AudioClip.Create("Bounce",wave.Length,1,44100,false);
-            pop.SetData(wave,0);
+            foreach(string id in new[]{"Bounce","Strings","Paddle","Swing","Point","Lost","Perfect"})
+                sounds[id]=Resources.Load<AudioClip>("Audio/"+id);
+            music=gameObject.AddComponent<AudioSource>();
+            music.clip=Resources.Load<AudioClip>("Audio/Club");
+            music.loop=true; music.volume=.31f;
+            fxOn=PlayerPrefs.GetInt("RallyFX",1)==1;
+            musicOn=PlayerPrefs.GetInt("RallyMusic",1)==1;
+            if(music.clip!=null)music.Play();
             tails=Atlas("Tail");heads=Atlas("Head");bodies=Atlas("Body");
             for(int i=0;i<4;i++)
             {
@@ -127,6 +146,15 @@ namespace Rally
             Box(Milk,0,net,0,2*span,.09f,.07f);
             ball=Shape("F1FF32",Vector3.zero,Vector3.one*.38f,PrimitiveType.Sphere);
             shadow=Shape("185D53",Vector3.zero,new Vector3(.46f,.02f,.36f),PrimitiveType.Sphere);
+            ring=new GameObject("Receiving ring").AddComponent<LineRenderer>();
+            ring.transform.SetParent(ground,false);
+            ring.useWorldSpace=false;ring.loop=true;ring.positionCount=48;
+            ring.widthMultiplier=.09f;
+            ring.sharedMaterial=ball.GetComponent<Renderer>().sharedMaterial;
+            for(int j=0;j<48;j++){
+                float a=j*Mathf.PI/24;
+                ring.SetPosition(j,new Vector3(Mathf.Cos(a),0,Mathf.Sin(a)));
+            }
             spot=Shape("FFE348",Vector3.zero,new Vector3(.82f,.02f,.82f),PrimitiveType.Cylinder);
         }
         void View()
@@ -154,12 +182,19 @@ namespace Rally
                 if(Input.GetKeyDown(KeyCode.Escape))paused=!paused;
                 if(!paused)
                 {
-                    int before=game.Shot;
                     if(Input.GetKeyDown(KeyCode.Space))Hit();
+                    int before=game.Shot;
+                    bool flying=game.State==Round.Phase.Flight;
+                    float age=game.Age;
                     game.Step(Time.deltaTime);
-                    if(game.Shot>before && game.Shot>1)speaker.PlayOneShot(pop);
+                    if(flying && age<game.Duration*.73f && game.Age>=game.Duration*.73f)Sound("Bounce");
+                    if(game.Shot>before)Impact();
+                    if(flying && game.State!=Round.Phase.Flight)
+                        Sound(game.PointWinner==0?"Point":game.PointWinner==1?"Lost":"Bounce");
                 }
             }
+            music.mute=!musicOn || selecting || paused;
+            speaker.mute=!fxOn || selecting || paused;
             View();
             ball.position=new Vector3(game.X,game.Y,game.Z);
             shadow.position=new Vector3(game.X,.065f,game.Z);
@@ -176,24 +211,36 @@ namespace Rally
                 if(game.State==Round.Phase.Flight)
                 {
                     if(game.Striker==i && game.Age<.19f) frame=3;
-                    if(game.Receiver==i && game.Age<game.Duration*.83f) frame=1+((int)(game.Age*9)%2);
+                    else if(game.Speed[i]>.45f) frame=1+((int)(game.Age*10)%2);
                 }
                 float size=(pickle?.79f:1)*(pairs?.85f:1);
                 float side=near?1:-1;
                 float offset=baseline?.96f:1.26f;
-                avatars[i].position=new Vector3(game.PlayerX[i]-side*offset*size,.08f,game.PlayerZ[i]-side*.35f);
+                avatars[i].position=new Vector3(game.PlayerX[i]-side*offset*size,.08f+(frame==1||frame==2?.09f*Mathf.Abs(Mathf.Sin(game.Age*31.4f)):0),game.PlayerZ[i]-side*.35f);
                 avatars[i].rotation=lens.transform.rotation;
                 avatars[i].localScale=Vector3.one*size;
                 pieces[i,0].sprite=tails[a];
                 pieces[i,1].sprite=bodies[((pickle?8:0)+frame)*12+z];
                 pieces[i,2].sprite=heads[a+(baseline&&near?16:0)];
             }
+            ring.enabled=game.Incoming;
+            if(game.Incoming){
+                var pos=avatars[0].position;
+                ring.transform.position=new Vector3(pos.x,.09f,pos.z);
+                ring.transform.localScale=Vector3.one*(game.Window?.93f:1.05f+Mathf.Max(0,1-game.Age/game.Duration));
+            }
+        }
+        void Impact(){
+            Sound(pickle?"Paddle":"Strings");
+            if(game.Notice=="PERFECT")Sound("Perfect");
         }
         void Hit()
         {
             if(game.State==Round.Phase.Over){NewMatch();return;}
-            if(game.State==Round.Phase.Ready)speaker.PlayOneShot(pop);
+            int before=game.Shot;
+            if(game.Incoming && !game.Queued)Sound("Swing");
             game.Swing();
+            if(game.Shot>before)Impact();
         }
         void SwitchView()
         {
@@ -210,16 +257,18 @@ namespace Rally
                 var avatar=avatars[i];
                 Vector3 anchor=lens.WorldToScreenPoint(avatar.position+lens.transform.up*(2.55f*avatar.localScale.y));
                 if(anchor.z<=0)continue;
-                float x=(anchor.x-Screen.width*.5f)/scale+540;
-                float y=(Screen.height-anchor.y)/scale;
+                float x=(anchor.x-left)/scale;
+                float y=(Screen.height-anchor.y-top)/scale;
                 float width=text.CalcSize(new GUIContent(Names[i])).x+18;
-                Rect r=new Rect(Mathf.Clamp(x-width/2,2,1078-width),Mathf.Clamp(y-31,66,h-104),width,28);
+                Rect r=new Rect(Mathf.Clamp(x-width/2,2,canvasWidth-2-width),Mathf.Clamp(y-31,4,h-85),width,28);
+                if(r.x<300 && r.y<168)r.x=302;
+                if(game.State==Round.Phase.Ready && r.y<60 && r.xMax>canvasWidth/2-175 && r.x<canvasWidth/2+175)r.y=61;
                 // Shift close teammates' tags apart without hiding either name.
                 if(i>=2 && r.Overlaps(tags[i-2]))
                 {
                     Rect other=tags[i-2];
                     r.x=x<other.center.x?other.xMin-width-4:other.xMax+4;
-                    r.x=Mathf.Clamp(r.x,2,1078-width);
+                    r.x=Mathf.Clamp(r.x,2,canvasWidth-2-width);
                     if(r.Overlaps(other))r.y=other.yMin-30;
                 }
                 tags[i]=r;
@@ -231,12 +280,68 @@ namespace Rally
             }
             GUI.color=saved;
         }
+        void Cell(float x,float y,float w,float h,string label,string bg,string fg,int size=22)
+        {
+            var rect=new Rect(x,y,w,h);
+            GUI.color=Tint(bg);GUI.DrawTexture(rect,Texture2D.whiteTexture);GUI.color=Color.white;
+            var text=new GUIStyle(GUI.skin.label){font=font,fontSize=size,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter};
+            text.normal.textColor=Tint(fg);
+            GUI.Label(rect,label,text);
+        }
+        void Broadcast(float mid,float h)
+        {
+            var m=game.Score;
+            const string green="145748", ivory="FFF1CD", yellow="FFCF51";
+            bool done=m.Winner>=0;
+            bool result=game.State==Round.Phase.Break || done;
+            if(pairs){
+                Cell(10,10,284,35,"双打练习",Ink,ivory);
+                Cell(10,45,284,44,$"回球 {game.Rally}     最佳 {game.Best}",green,yellow,25);
+            }else{
+                Cell(10,10,146,34,m.Situation,Ink,yellow,19);
+                if(!pickle){
+                    Cell(156,10,42,34,"盘",Ink,ivory,19);
+                    Cell(198,10,42,34,"局",Ink,ivory,19);
+                }
+                Cell(pickle?156:240,10,pickle?138:54,34,pickle?"得分":m.Tie?"抢七":"分",Ink,ivory,19);
+                for(int i=0;i<2;i++){
+                    float y=44+42*i;
+                    Cell(10,y,146,42,Names[i],green,i==0?yellow:ivory);
+                    if(!done && m.Server==i)Cell(12,y,20,42,"●",green,yellow,16);
+                    if(!pickle){
+                        Cell(156,y,42,42,m.Sets[i].ToString(),ivory,Ink);
+                        Cell(198,y,42,42,m.Games[i].ToString(),ivory,Ink);
+                    }
+                    Cell(pickle?156:240,y,pickle?138:54,42,m.Display(i),yellow,Ink,27);
+                }
+            }
+            if(!done)Cell(10,pairs?89:128,284,38,(result?"下球 · ":"")+game.Serve,Ink,ivory,21);
+            if(result){
+                string what=done?"赢得比赛":game.Result=="GAME"?"拿下一局":game.Result=="SET"?"拿下一盘":"得分";
+                string title=game.PointWinner>=0?Names[game.PointWinner]+" "+what:
+                    pairs?$"连续回球 {game.Rally} 拍":game.Result=="SIDE OUT"?"换发球 · 比分不变":game.Result=="LET"?"擦网重发":"一发失误";
+                string score=game.Result=="SET"?"局 "+m.LastSet+"    盘 "+m.Sets[0]+" – "+m.Sets[1]:
+                    game.Result=="GAME"?"局   我方 "+m.Games[0]+" – "+m.Games[1]+" 对方":"我方 "+m.Display(0)+" – "+m.Display(1)+" 对方";
+                float y=h*.41f;
+                Cell(mid-230,y,460,58,title,Ink,yellow,30);
+                Cell(mid-230,y+58,460,43,pairs?game.Reason:game.Reason+"     "+score,ivory,Ink,24);
+                Cell(mid-230,y+101,460,42,done?"全场结束":"下一球   "+game.Serve,green,ivory);
+            }else if(game.State==Round.Phase.Ready){
+                Cell(mid-173,10,346,48,Names[m.Server]+"   "+game.Serve,green,ivory,24);
+            }else if(game.Notice!="" && (game.Notice!="PERFECT" || game.Age<.65f))
+                Cell(mid-100,12,200,42,game.Notice=="EARLY"?"挥拍过早":game.Notice=="LET IT BOUNCE"?"先等球落地":"PERFECT!",Ink,yellow);
+        }
         void OnGUI()
         {
             if(game==null)return;
-            float scale=Mathf.Min(Screen.width/1080f,Screen.height/640f);
-            float h=Screen.height/scale;
-            GUI.matrix=Matrix4x4.TRS(new Vector3((Screen.width-1080*scale)/2,0,0),Quaternion.identity,Vector3.one*scale);
+            Rect safe=Screen.safeArea;
+            float scale=Mathf.Min(safe.width/1080f,safe.height/640f);
+            if(scale<=0)return;
+            float h=safe.height/scale;
+            canvasWidth=safe.width/scale;
+            float mid=canvasWidth/2;
+            left=safe.x;top=Screen.height-safe.yMax;
+            GUI.matrix=Matrix4x4.TRS(new Vector3(left+(selecting?mid-540:0)*scale,top,0),Quaternion.identity,Vector3.one*scale);
             var style=new GUIStyle(GUI.skin.button){font=font,fontSize=20,fontStyle=FontStyle.Bold};
             GUI.backgroundColor=Tint(Ink);
             if(selecting)
@@ -262,20 +367,33 @@ namespace Rally
             }
             DrawIDs(scale,h);
             var m=game.Score;
-            GUI.Label(new Rect(8,10,160,54),"一拍即合",style);
-            string score=pickle?"11 分制":m.Tie?"抢七":$"盘 {m.Sets[0]}–{m.Sets[1]}   局 {m.Games[0]}–{m.Games[1]}";
-            GUI.Label(new Rect(245,10,590,54),pairs?$"双打练习    连续回球 {game.Rally}    最佳 {game.Best}":$"玩家  {m.Display(0)} : {m.Display(1)}  AI     {score}    {(m.Server==0?"玩家":"AI")}发球",style);
-            if(GUI.Button(new Rect(854,10,110,54),baseline?"底线":"2.5D",style)) SwitchView();
-            if(GUI.Button(new Rect(972,10,100,54),paused?"继续":"暂停",style))paused=!paused;
-            if(GUI.Button(new Rect(8,h-68,145,55),pickle?"匹克球":"网球",style)){pickle=!pickle;NewMatch();}
-            if(GUI.Button(new Rect(162,h-68,104,55),Levels[level],style)){level=(level+1)%4;NewMatch();}
-            if(GUI.Button(new Rect(923,h-68,149,55),"换角色",style))selecting=true;
-            if(GUI.Button(new Rect(765,h-68,145,55),pairs?"切回单打":"双打练习",style)){pairs=!pairs;NewMatch();}
-            if(paused)return;
-            if(game.Notice!="")GUI.Label(new Rect(18,82,208,42),game.Notice,style);
-            GUI.backgroundColor=game.Window?Color.green:Tint(Red);
+            Broadcast(mid,h);
+            float right=canvasWidth-10;
+            if(GUI.Button(new Rect(right-218,10,106,62),baseline?"底线":"2.5D",style)) SwitchView();
+            if(GUI.Button(new Rect(right-106,10,106,62),paused?"继续":"暂停",style))paused=!paused;
+            if(paused){
+                Cell(mid-235,h/2-125,470,250,"",Ink,Milk);
+                if(GUI.Button(new Rect(mid-207,h/2-95,197,70),musicOn?"音乐 开":"音乐 关",style)){
+                    musicOn=!musicOn;PlayerPrefs.SetInt("RallyMusic",musicOn?1:0);
+                }
+                if(GUI.Button(new Rect(mid+10,h/2-95,197,70),fxOn?"音效 开":"音效 关",style)){
+                    fxOn=!fxOn;PlayerPrefs.SetInt("RallyFX",fxOn?1:0);
+                }
+                if(GUI.Button(new Rect(mid-207,h/2+13,197,70),"换角色",style)){selecting=true;paused=false;}
+                if(GUI.Button(new Rect(mid+10,h/2+13,197,70),"重新开始",style))NewMatch();
+                return;
+            }
+            if(GUI.Button(new Rect(8,h-76,120,66),pickle?"匹克球":"网球",style)){pickle=!pickle;NewMatch();}
+            if(GUI.Button(new Rect(134,h-76,94,66),Levels[level],style)){level=(level+1)%4;NewMatch();}
+            if(GUI.Button(new Rect(234,h-76,126,66),pairs?"切回单打":"双打练习",style)){pairs=!pairs;NewMatch();}
+            if(game.State==Round.Phase.Break){
+                if(GUI.Button(new Rect(right-190,h-116,190,100),"下一球",style))game.Next();
+                return;
+            }
             string action=game.State==Round.Phase.Over?"再来一局":game.State==Round.Phase.Ready?(m.Server==0?"发球":"准备接发"):game.Window?"挥拍！":game.Receiver==2?"队友接球":"等待";
-            if(GUI.Button(new Rect(400,h-70,280,58),action+"   SPACE",style)) Hit();
+            Cell(right-190,h-116,190,100,action,game.Window?"AAEC59":Red,game.Window?Ink:Milk,32);
+            var e=Event.current;
+            if(e.type==EventType.MouseDown && e.button==0 && GUIUtility.hotControl==0){Hit();e.Use();}
         }
     }
 }

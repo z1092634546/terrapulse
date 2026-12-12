@@ -63,3 +63,21 @@ test('depth and lateral sampling skip the last landing band',()=>{
   }
  }
 })
+test('broadcast keeps server, second serve, big points and set result distinct',()=>{
+ const context={match:new Match(false),short:false}
+ const {serveText,situation}=require('node:vm').runInNewContext(
+  source.slice(source.indexOf('function situation()'),source.indexOf('function update()'))+';({serveText,situation})',context)
+ const m=context.match
+ assert.equal(serveText(),'我方右区一发')
+ m.fault();assert.equal(serveText(),'我方右区二发')
+ m.fault();assert.equal(serveText(),'我方左区一发')
+ m.award(1);m.award(1);assert.equal(situation(),'破发点')
+ for(let n=0;n<3;n++)m.award(0)
+ assert.equal(situation(),'平分')
+ m.award(0);assert.equal(situation(),'局点')
+ m.games[0]=5;assert.equal(situation(),'盘点')
+ m.sets[0]=1;assert.equal(situation(),'赛点')
+ m.award(0);assert.equal(situation(),'全场结束');assert.equal(m.lastSet,'6 – 0')
+ context.match=new Match(true);context.short=true;context.match.award(1)
+ assert.equal(serveText(),'对方右区发球')
+})
